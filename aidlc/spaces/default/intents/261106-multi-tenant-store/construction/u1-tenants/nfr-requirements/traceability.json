@@ -1,0 +1,98 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u1-tenants",
+  "upstream_ids": [
+    "NFR1.1",
+    "NFR1.2",
+    "NFR2.1",
+    "NFR2.2",
+    "NFR3.1",
+    "NFR3.2",
+    "NFR3.3",
+    "NFR4.1",
+    "NFR4.2",
+    "NFR5.1",
+    "NFR6.1",
+    "NFR7.1",
+    "NFR8.1",
+    "NFR8.2",
+    "NFR9.1"
+  ],
+  "coverage": [
+    {
+      "id": "NFR1.1",
+      "status": "OK",
+      "target": "NFR1.3, NFR1.4, NFR1.5, NFR1.6, NFR1.7"
+    },
+    {
+      "id": "NFR1.2",
+      "status": "OK",
+      "target": "NFR1.8, NFR1.10"
+    },
+    {
+      "id": "NFR2.1",
+      "status": "N/A",
+      "target": "cero sobreventa es de u4-inventory; u1-tenants no gestiona stock"
+    },
+    {
+      "id": "NFR2.2",
+      "status": "N/A",
+      "target": "consistencia orden-pago es de u5-orders/u6-payments; u1 aporta consistencia e idempotencia propias (NFR2.3-NFR2.7)"
+    },
+    {
+      "id": "NFR3.1",
+      "status": "OK",
+      "target": "NFR3.5"
+    },
+    {
+      "id": "NFR3.2",
+      "status": "N/A",
+      "target": "comprobantes de pago son de u6-payments; u1 cifra sus propios datos (NFR3.4)"
+    },
+    {
+      "id": "NFR3.3",
+      "status": "OK",
+      "target": "NFR3.6, NFR6.3"
+    },
+    {
+      "id": "NFR4.1",
+      "status": "OK",
+      "target": "NFR4.3"
+    },
+    {
+      "id": "NFR4.2",
+      "status": "OK",
+      "target": "NFR3.4"
+    },
+    {
+      "id": "NFR5.1",
+      "status": "OK",
+      "target": "NFR5.1, NFR5.2, NFR5.9"
+    },
+    {
+      "id": "NFR6.1",
+      "status": "OK",
+      "target": "NFR6.2, NFR6.4, NFR6.9"
+    },
+    {
+      "id": "NFR7.1",
+      "status": "OK",
+      "target": "NFR7.2, NFR7.3"
+    },
+    {
+      "id": "NFR8.1",
+      "status": "N/A",
+      "target": "frontend responsivo es de u8-storefront/u9-frontend; u1 es service sin UI"
+    },
+    {
+      "id": "NFR8.2",
+      "status": "N/A",
+      "target": "accesibilidad WCAG es de u8-storefront/u9-frontend; u1 es service sin UI"
+    },
+    {
+      "id": "NFR9.1",
+      "status": "OK",
+      "target": "NFR9.2"
+    }
+  ]
+}
