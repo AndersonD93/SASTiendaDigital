@@ -1,0 +1,440 @@
+# Especificación OpenAPI de los contratos que provee u1-tenants (TenantComponent).
+# Fuente de verdad de los contratos C1 (getTenantActivationStatus), C2 (getStore,
+# getTaxConfig), C9 (proyección pública por subdominio) y la superficie C15 del
+# super-admin. Versionado mayor en ruta (/v1). tenantId del contexto, nunca del cuerpo.
+openapi: 3.0.3
+info:
+  title: Tenant API (u1-tenants)
+  version: 1.0.0
+  description: >
+    Contratos provistos por u1-tenants. Autorización resuelta en el límite
+    (ADR-008); el tenantId se toma del contexto/subdominio, nunca del cuerpo.
+    Envelope de error uniforme en todas las respuestas de error.
+servers:
+  - url: https://api.example.com
+    description: API Gateway HTTP API (dev)
+
+paths:
+  # --- C1: estado de activación (consumidor u2-auth) ---
+  /v1/tenants/{tenantId}/activation-status:
+    get:
+      operationId: getTenantActivationStatus
+      summary: Estado de activación del tenant (servicio interno autenticado)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Estado de activación
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivationStatus'
+        '404':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  # --- C2: datos de tienda y configuración tributaria (consumidor u3-catalog) ---
+  /v1/tenants/{tenantId}/store:
+    get:
+      operationId: getStore
+      summary: Datos de la tienda y estado operativo derivado
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Proyección de tienda
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProjection'
+        '404':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+    put:
+      operationId: updateStore
+      summary: Actualiza la configuración básica (owner_admin del propio tenant)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStoreRequest'
+      responses:
+        '200':
+          description: Tienda actualizada
+        '400':
+          $ref: '#/components/responses/ErrorEnvelope'
+        '403':
+          $ref: '#/components/responses/ErrorEnvelope'
+        '409':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  /v1/tenants/{tenantId}/store/publish:
+    post:
+      operationId: publishStore
+      summary: Publica la tienda (requiere activationState=active, BR2.2)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Publicada
+        '409':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  /v1/tenants/{tenantId}/store/unpublish:
+    post:
+      operationId: unpublishStore
+      summary: Despublica la tienda (owner_admin)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Despublicada
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  /v1/tenants/{tenantId}/tax-config:
+    get:
+      operationId: getTaxConfig
+      summary: Config tributaria aplicable (cascada producto→categoría, BR4.1)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: productId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: categoryId
+          in: query
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Regla tributaria resuelta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedTax'
+        '422':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+    put:
+      operationId: upsertTaxConfig
+      summary: Crea/actualiza una regla tributaria (owner_admin, BR4.5)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaxConfigRequest'
+      responses:
+        '200':
+          description: Regla guardada
+        '400':
+          $ref: '#/components/responses/ErrorEnvelope'
+        '403':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  # --- C9: proyección pública por subdominio (consumidor u8-storefront) ---
+  /v1/storefront/{tenantSubdomain}:
+    get:
+      operationId: getPublicStore
+      summary: Proyección PÚBLICA de la tienda (resuelta por subdominio)
+      description: >
+        Solo datos públicos y el indicador operativo; NUNCA expone Subscription,
+        datos administrativos ni PII. Sin autenticación; el tenant se resuelve por
+        el subdominio en el límite.
+      parameters:
+        - name: tenantSubdomain
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Proyección pública
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicStore'
+        '404':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  # --- C15: superficie del super-admin (cross-tenant explícita y auditada) ---
+  /v1/platform/stores:
+    post:
+      operationId: superAdminCreateStore
+      summary: Crear tienda (operación global del super-admin)
+      x-cross-tenant: true
+      x-audited: true
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStoreRequest'
+      responses:
+        '201':
+          description: Tienda creada y auditada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedStore'
+        '400':
+          $ref: '#/components/responses/ErrorEnvelope'
+        '403':
+          $ref: '#/components/responses/ErrorEnvelope'
+        '409':
+          $ref: '#/components/responses/ErrorEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorEnvelope'
+
+  /v1/platform/stores/{storeId}/activate:
+    post:
+      operationId: superAdminActivateStore
+      summary: Activar tienda (super_admin, auditado)
+      x-cross-tenant: true
+      x-audited: true
+      parameters:
+        - $ref: '#/components/parameters/StoreId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { description: Activada y auditada }
+        '403': { $ref: '#/components/responses/ErrorEnvelope' }
+        '409': { $ref: '#/components/responses/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/ErrorEnvelope' }
+
+  /v1/platform/stores/{storeId}/suspend:
+    post:
+      operationId: superAdminSuspendStore
+      summary: Suspender tienda (super_admin, auditado)
+      x-cross-tenant: true
+      x-audited: true
+      parameters:
+        - $ref: '#/components/parameters/StoreId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { description: Suspendida y auditada }
+        '403': { $ref: '#/components/responses/ErrorEnvelope' }
+        '409': { $ref: '#/components/responses/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/ErrorEnvelope' }
+
+  /v1/platform/stores/{storeId}/reactivate:
+    post:
+      operationId: superAdminReactivateStore
+      summary: Reactivar tienda (super_admin, auditado; conserva publicationState)
+      x-cross-tenant: true
+      x-audited: true
+      parameters:
+        - $ref: '#/components/parameters/StoreId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { description: Reactivada y auditada }
+        '403': { $ref: '#/components/responses/ErrorEnvelope' }
+        '409': { $ref: '#/components/responses/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/ErrorEnvelope' }
+
+  /v1/platform/stores/{storeId}/subscription:
+    put:
+      operationId: registerSubscription
+      summary: Registrar/actualizar plan y estado de pago (super_admin, BR5.x)
+      x-cross-tenant: true
+      x-audited: true
+      parameters:
+        - $ref: '#/components/parameters/StoreId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionRequest'
+      responses:
+        '200':
+          description: Suscripción registrada y auditada
+        '403': { $ref: '#/components/responses/ErrorEnvelope' }
+        '422': { $ref: '#/components/responses/ErrorEnvelope' }
+        default: { $ref: '#/components/responses/ErrorEnvelope' }
+
+components:
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    StoreId:
+      name: storeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      schema: { type: string }
+
+  schemas:
+    ActivationStatus:
+      type: object
+      properties:
+        tenantId: { type: string }
+        activationState:
+          type: string
+          enum: [pending_activation, active, suspended]
+    StoreProjection:
+      type: object
+      properties:
+        storeId: { type: string }
+        name: { type: string }
+        currency: { type: string }
+        activationState:
+          type: string
+          enum: [pending_activation, active, suspended]
+        publicationState:
+          type: string
+          enum: [unpublished, published]
+        operational: { type: boolean }
+    PublicStore:
+      type: object
+      description: Solo datos públicos; sin Subscription ni PII.
+      properties:
+        storeId: { type: string }
+        name: { type: string }
+        currency: { type: string }
+        logoRef: { type: string, nullable: true }
+        brandColors:
+          type: object
+          nullable: true
+          additionalProperties: { type: string }
+        activationState:
+          type: string
+          enum: [pending_activation, active, suspended]
+        operational: { type: boolean }
+    ResolvedTax:
+      type: object
+      properties:
+        scope: { type: string, enum: [product, category] }
+        scopeRef: { type: string }
+        ratePercent: { type: number }
+        isExempt: { type: boolean }
+        effectiveRatePercent: { type: number }
+    Contact:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        phone: { type: string }
+    CreateStoreRequest:
+      type: object
+      required: [name, currency, contact, registration_key]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        currency: { type: string, description: "ISO-4217 soportada (COP, USD, EUR, MXN)" }
+        contact: { $ref: '#/components/schemas/Contact' }
+        logo_ref: { type: string }
+        brand_colors:
+          type: object
+          additionalProperties: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        registration_key:
+          type: string
+          description: Clave de idempotencia del registro (BR8.2)
+    UpdateStoreRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        currency: { type: string }
+        contact: { $ref: '#/components/schemas/Contact' }
+        logo_ref: { type: string }
+        brand_colors:
+          type: object
+          additionalProperties: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        has_orders:
+          type: boolean
+          description: >
+            Señal 'hasOrders' resuelta por la coordinación (BR7.2). Si falta, u1
+            bloquea el cambio de moneda por valor seguro.
+    TaxConfigRequest:
+      type: object
+      required: [scope, scope_ref, rate_percent]
+      additionalProperties: false
+      properties:
+        scope: { type: string, enum: [product, category] }
+        scope_ref: { type: string, minLength: 1 }
+        rate_percent: { type: number, minimum: 0, maximum: 100 }
+        is_exempt: { type: boolean, default: false }
+    SubscriptionRequest:
+      type: object
+      required: [plan, payment_status]
+      additionalProperties: false
+      properties:
+        plan: { type: string, enum: [free, basic, pro] }
+        payment_status: { type: string, enum: [current, overdue] }
+    CreatedStore:
+      type: object
+      properties:
+        storeId: { type: string }
+        subdomain: { type: string }
+        activationState: { type: string }
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  reason: { type: string }
+        requestId: { type: string }
+        correlationId: { type: string }
+
+  responses:
+    ErrorEnvelope:
+      description: Envelope de error uniforme
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  securitySchemes:
+    jwtAuthorizer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        JWT authorizer (Cognito) de API Gateway. Resuelve identidad, rol y
+        tenantId en el límite; C9 es público (sin este esquema).
+
+security:
+  - jwtAuthorizer: []
